@@ -83,4 +83,18 @@ function novoDependente({ pagador, pagadorDados, nome, plano, hoje }) {
 // ID novo do pagamento da Celcoin depois da troca de telefone ({código}_{transação})
 const idPagamentoMovido = (id, cidAntigo, cidNovo) => (String(id).startsWith(cidAntigo + "_") ? cidNovo + String(id).slice(cidAntigo.length) : null);
 
-module.exports = { edicaoAssinante, entradasHistorico, proximoIdDependente, novoDependente, idPagamentoMovido, formaDe, FORMAS, STATUS };
+// Exclusão: o que sai junto e o que o admin precisa saber antes de confirmar.
+// deps: [{ id, nome }] com pagador = este assinante. Sem telefone próprio sai junto; com telefone só perde o pagador.
+function resumoExclusao(a, deps = []) {
+    const contratos = a.contratos || [{ forma: formaDe(a), status_assinatura: a.status_assinatura }];
+    return {
+        nome: a.nome || null,
+        dependentes_excluidos: deps.filter((d) => DEP_RE.test(d.id)).map((d) => d.nome || d.id),
+        dependentes_soltos: deps.filter((d) => !DEP_RE.test(d.id)).map((d) => d.nome || d.id),
+        // Excluir aqui não cancela na Celcoin: a próxima cobrança traz o assinante de volta
+        celcoin_aberta: contratos.some((c) => c.forma === "celcoin" && !["cancelada", "encerrado"].includes(c.status_assinatura)),
+        contratos_cancelados: contratos.filter((c) => c.status_assinatura === "cancelada").length,
+    };
+}
+
+module.exports = { resumoExclusao, edicaoAssinante, entradasHistorico, proximoIdDependente, novoDependente, idPagamentoMovido, formaDe, FORMAS, STATUS };

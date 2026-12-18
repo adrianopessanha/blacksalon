@@ -14,8 +14,7 @@ const { calcularResumo, mesAnterior } = require("./resumo");
 const { getFunctions } = require("firebase-admin/functions");
 const { motivoParaNaoEnviar, pesquisaHoje, reservadaPorOutro, montarPayload, idTarefa } = require("./pesquisa");
 const { cidDe, cidDeAssinante, normalizarTelefone, TELEFONE_RE, CID_RE, DEP_RE, ID_ASSINANTE_RE } = require("./clienteId");
-const { decidirVendaBalcao } = require("./balcao");
-const { edicaoAssinante, entradasHistorico, proximoIdDependente, novoDependente, idPagamentoMovido } = require("./edicaoAssinante");
+const { resumoExclusao, edicaoAssinante, entradasHistorico, proximoIdDependente, novoDependente, idPagamentoMovido } = require("./edicaoAssinante");
 const { contaDoMes, mesesParaGerar, addMeses } = require("./recorrentes");
 const { contratoAtual, indiceAtual, espelho, contratosIniciais, vendaBalcao, contratoDoEventoCelcoin, novoContratoCelcoin, aplicarNoContrato } = require("./contratos");
 
@@ -489,7 +488,8 @@ exports.registrarPagamentoAssinatura = onRequest(
                     if (decisao.mudaAssinante && updAss.status_assinatura) contratos[k].status_evento_em = dataStatus;
                     if (decisao.novoAprovado) Object.assign(contratos[k], { ultimo_aprovado_em: dataStatus, ultimo_aprovado_tx: p.transacaoId });
                 }
-                tx.set(assinanteRef, {
+                // Evento que não abre contrato (ex.: cancelamento) de quem não está na lista não cria cadastro vazio
+                if (ass || contratos.length) tx.set(assinanteRef, {
                     telefone: p.telefone,
                     ...(updAss.nome ? { nome: updAss.nome } : {}),
                     ...(updAss.codigo_cliente ? { codigo_cliente: updAss.codigo_cliente } : {}),
@@ -1131,6 +1131,43 @@ exports.gerarContasRecorrentesAgora = onCall(
     async (request) => {
         await exigirAdmin(request);
         return { criadas: await gerarContasRecorrentes(diaSP(new Date())) };
+    }
+);
+
+// Excluir assinante: sem confirmar, só devolve o resumo. Confirmado, guarda uma cópia em assinantes_excluidos
+// (só as funções leem) e apaga o cadastro. Lançamentos e pagamentos não mudam.
+exports.excluirAssinante = onCall(
+    { region: "southamerica-east1", secrets: [CLIENTE_ID_SECRET] },
+    async (request) => {
+        await exigirAdmin(request);
+        const id = String(request.data?.id || "");
+        if (!ID_ASSINANTE_RE.test(id)) throw new HttpsError("invalid-argument", "Assinante inválido.");
+        const snap = await db.collection("assinantes").doc(id).get();
+        if (!snap.exists) throw new HttpsError("not-found", "Assinante não encontrado.");
+        const deps = DEP_RE.test(id) ? [] : (await db.collection("assinantes").where("pagador", "==", id).get()).docs;
+        const resumo = resumoExclusao(snap.data(), deps.map((d) => ({ id: d.id, nome: d.data().nome })));
+        if (request.data?.confirmar !== true) return { resumo };
+
+        const em = new Date().toISOString();
+        const por = quemEditou(request);
+        const clienteRef = db.collection("clientes").doc(codigoAssinante(id));
+        const cliente = await clienteRef.get();
+        const b = db.batch();
+        for (const d of [snap, ...deps.filter((x) => DEP_RE.test(x.id))]) {
+            b.set(db.collection("assinantes_excluidos").doc(`${d.id}_${Date.parse(em)}`), { ...d.data(), id_original: d.id, excluido_em: em, excluido_por: por });
+            b.delete(d.ref);
+        }
+        for (const d of deps.filter((x) => !DEP_RE.test(x.id))) {
+            b.update(d.ref, {
+                pagador: null,
+                historico_edicoes: FieldValue.arrayUnion(...entradasHistorico([{ campo: "pagador", antes: id, depois: null }], por, em)),
+                ultima_atualizacao: FieldValue.serverTimestamp(),
+            });
+        }
+        // O cliente continua na base, só deixa de ser assinante
+        if (cliente.exists) b.update(clienteRef, { assinante: false, status_assinatura: FieldValue.delete(), atualizado_em: FieldValue.serverTimestamp() });
+        await b.commit();
+        return { resumo, excluido: true };
     }
 );
 

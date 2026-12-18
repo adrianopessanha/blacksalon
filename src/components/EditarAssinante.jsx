@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { UserPlus, Phone, History } from 'lucide-react'
 import { chamarFuncao } from '../firebase'
 import { PLANOS } from '../utils/assinaturas'
@@ -134,6 +134,50 @@ export function EditarAssinante({ id, cadastro, assinantes, onMudou, onFechar })
                     ))}
                 </div>
             )}
+        </div>
+    )
+}
+
+// Excluir da lista: mostra o que acontece e só apaga na confirmação (a função guarda uma cópia)
+export function ExcluirAssinante({ id, nome, onMudou, onFechar }) {
+    const [resumo, setResumo] = useState(null)
+    const [excluindo, setExcluindo] = useState(false)
+    const [erro, setErro] = useState(null)
+    useEffect(() => {
+        let vale = true
+        chamarFuncao('excluirAssinante', { id })
+            .then(r => { if (vale) setResumo(r.resumo) })
+            .catch(e => { if (vale) setErro(e.message) })
+        return () => { vale = false }
+    }, [id])
+    const excluir = async () => {
+        setExcluindo(true); setErro(null)
+        try {
+            await chamarFuncao('excluirAssinante', { id, confirmar: true })
+            onFechar()
+            onMudou()
+        } catch (e) { setErro(e.message); setExcluindo(false) }
+    }
+    return (
+        <div className="mt-2 bg-red-950/30 border border-red-900/70 rounded-xl p-3 space-y-2 text-xs text-gray-300">
+            <div className="text-sm font-bold text-red-300">Excluir {nome}?</div>
+            {!resumo && !erro && <div className="text-gray-500">Conferindo o cadastro...</div>}
+            {resumo && (
+                <ul className="list-disc ml-4 space-y-1">
+                    <li>Sai da lista de assinantes, da Consulta Club e do plano no Lançamento.</li>
+                    <li>Lançamentos, comissões e pagamentos não são apagados.</li>
+                    {resumo.dependentes_excluidos.length > 0 && <li className="text-red-300">Dependentes sem telefone saem junto: {resumo.dependentes_excluidos.join(', ')}.</li>}
+                    {resumo.dependentes_soltos.length > 0 && <li className="text-amber-300">Continuam na lista, mas sem pagador: {resumo.dependentes_soltos.join(', ')}.</li>}
+                    {resumo.contratos_cancelados > 0 && <li className="text-amber-300">Tem contrato cancelado: deixa de contar nos cancelados do mês. Se só cancelou, melhor deixar na lista.</li>}
+                    {resumo.celcoin_aberta && <li className="text-amber-300">A assinatura na Celcoin continua aberta. Cancele lá também, senão a próxima cobrança traz o assinante de volta.</li>}
+                </ul>
+            )}
+            {erro && <div className="text-red-400 text-sm">{erro}</div>}
+            <div className="flex gap-2">
+                <button type="button" onClick={onFechar} disabled={excluindo} className="flex-1 bg-gray-800 hover:bg-gray-700 text-gray-200 text-sm py-2.5 rounded-lg">Cancelar</button>
+                <button type="button" onClick={excluir} disabled={!resumo || excluindo}
+                    className="flex-1 bg-red-700 hover:bg-red-600 text-white text-sm font-bold py-2.5 rounded-lg disabled:opacity-40">{excluindo ? 'Excluindo...' : 'Sim, excluir'}</button>
+            </div>
         </div>
     )
 }

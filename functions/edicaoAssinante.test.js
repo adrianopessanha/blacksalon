@@ -1,6 +1,6 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { edicaoAssinante, entradasHistorico, proximoIdDependente, novoDependente, idPagamentoMovido } = require("./edicaoAssinante");
+const { resumoExclusao, edicaoAssinante, entradasHistorico, proximoIdDependente, novoDependente, idPagamentoMovido } = require("./edicaoAssinante");
 const { cidDe, cidDeAssinante, DEP_RE, ID_ASSINANTE_RE } = require("./clienteId");
 
 const andreia = { nome: "Andreia de Jesus", plano: "Corte de Cria", origem: "balcao", status_assinatura: "ativa", valor: 80, inicio_contrato: "2026-10-15", ciclo_desde: "2026-11-03", vencimento: "2026-12-03" };
@@ -47,6 +47,16 @@ test("dependente: ID {pagador}-depN, código próprio (não é o do pagador), se
     const d = novoDependente({ pagador: "5521964598462", pagadorDados: andreia, nome: "Filho", plano: "Corte de Cria", hoje: "2026-11-03" });
     assert.deepEqual(d, { nome: "Filho", plano: "Corte de Cria", pagador: "5521964598462", telefone_contato: "5521964598462", dependente_sem_telefone: true, origem: "balcao", forma_cobranca: "balcao", inicio_contrato: "2026-11-03", valor: null, status_assinatura: null });
     assert.equal(d.telefone, undefined); // sem telefone próprio
+});
+
+test("exclusão: dependente sem telefone sai junto, com telefone só perde o pagador; avisa Celcoin aberta", () => {
+    const deps = [{ id: "5521964598462-dep1", nome: "Filho" }, { id: "5521984120099", nome: "Cleyson" }];
+    assert.deepEqual(resumoExclusao(andreia, deps), { nome: "Andreia de Jesus", dependentes_excluidos: ["Filho"], dependentes_soltos: ["Cleyson"], celcoin_aberta: false, contratos_cancelados: 0 });
+    // Recusado ainda é cobrado pela Celcoin; cancelado não
+    const celcoin = (status) => resumoExclusao({ nome: "X", contratos: [{ forma: "celcoin", status_assinatura: status }, { forma: "balcao", status_assinatura: "ativa" }] });
+    assert.equal(celcoin("pagamento_recusado").celcoin_aberta, true);
+    assert.equal(celcoin("cancelada").celcoin_aberta, false);
+    assert.equal(celcoin("cancelada").contratos_cancelados, 1);
 });
 
 test("troca de telefone: pagamento muda de ID só quando o ID começa pelo código antigo", () => {

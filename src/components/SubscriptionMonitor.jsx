@@ -4,7 +4,7 @@ import { db, collection, query, where, getDocs, doc, setDoc, updateDoc } from '.
 import { getDoc } from 'firebase/firestore'
 import { getApp } from 'firebase/app'
 import { getFunctions, httpsCallable } from 'firebase/functions'
-import { RefreshCw, Pencil, Check, X, TrendingUp, Users, Tag, Search, ArrowUp, ArrowDown, Minus, AlertTriangle, MessageCircle, Link2, ChevronDown } from 'lucide-react'
+import { RefreshCw, Pencil, Check, X, TrendingUp, Users, Tag, Search, ArrowUp, ArrowDown, Minus, AlertTriangle, MessageCircle, Link2, ChevronDown, Trash2 } from 'lucide-react'
 import { TAXAS_ONLINE } from '../config/taxas'
 import { formatTelefone, semAcento } from '../utils/phone'
 import { lancamentoComTelefone } from '../utils/privado'
@@ -14,7 +14,7 @@ import {
     ehRenovacaoBalcao, tipoLigacao, CELCOIN_AUTO_DESDE, TAXA_MAQUININHA,
 } from '../utils/assinaturas'
 import { precisaDeAcao, mensagemWhatsApp, linkWhatsApp, contatoValido, ddmm, diaSP } from '../utils/acaoAssinantes'
-import { EditarAssinante, AdicionarDependente, HistoricoContratos } from './EditarAssinante'
+import { EditarAssinante, ExcluirAssinante, AdicionarDependente, HistoricoContratos } from './EditarAssinante'
 
 const fmt = (v) => (v == null ? '—' : v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }))
 const pct = (v) => (v == null ? '—' : `${v.toFixed(1).replace('.', ',')}%`)
@@ -394,6 +394,7 @@ const ROTULO_LIGACAO = { manual: 'vinculado à mão', telefone: 'telefone', codi
 function LinhaAssinante({ s, assinantes, lancamentos, cidDe, onMudou }) {
     const [aberto, setAberto] = useState(false)
     const [editando, setEditando] = useState(false)
+    const [excluindo, setExcluindo] = useState(false)
     const [salvando, setSalvando] = useState(false)
     const cadastro = assinantes.find(a => a.telefone === s.telefone) || s
     // Dependente sem telefone próprio: ID {pagador}-depN; contato é o telefone do pagador
@@ -443,12 +444,17 @@ function LinhaAssinante({ s, assinantes, lancamentos, cidDe, onMudou }) {
                 </div>
                 <div className={`text-sm font-bold whitespace-nowrap ${s.resultado == null ? 'text-gray-500' : s.resultado >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{s.resultado == null ? '—' : fmt(s.resultado)}</div>
             </button>
-                <button type="button" onClick={() => setEditando(v => !v)} title="Editar assinante" aria-label={`Editar ${s.nome}`}
+                <button type="button" onClick={() => { setEditando(v => !v); setExcluindo(false) }} title="Editar assinante" aria-label={`Editar ${s.nome}`}
                     className={`shrink-0 p-2 rounded-lg ${editando ? 'bg-cyan-800 text-white' : 'text-gray-400 hover:text-cyan-300 hover:bg-gray-800'}`}>
                     <Pencil size={15} />
                 </button>
+                <button type="button" onClick={() => { setExcluindo(v => !v); setEditando(false) }} title="Excluir assinante" aria-label={`Excluir ${s.nome}`}
+                    className={`shrink-0 p-2 rounded-lg ${excluindo ? 'bg-red-800 text-white' : 'text-gray-400 hover:text-red-300 hover:bg-gray-800'}`}>
+                    <Trash2 size={15} />
+                </button>
             </div>
-            {editando && <EditarAssinante key={JSON.stringify(cadastro.historico_edicoes?.length || 0)} id={s.telefone} cadastro={cadastro} assinantes={assinantes} onMudou={onMudou} onFechar={() => setEditando(false)} />}
+            {excluindo && <ExcluirAssinante id={s.telefone} nome={s.nome} onMudou={onMudou} onFechar={() => setExcluindo(false)} />}
+            {editando &&<EditarAssinante key={JSON.stringify(cadastro.historico_edicoes?.length || 0)} id={s.telefone} cadastro={cadastro} assinantes={assinantes} onMudou={onMudou} onFechar={() => setEditando(false)} />}
 
             {aberto && (
                 <div className="mt-2 ml-1 space-y-3 text-xs">
