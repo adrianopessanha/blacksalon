@@ -5,6 +5,9 @@ import './index.css'
 import { HashRouter } from 'react-router-dom'
 
 import { ErrorBoundary } from './components/ErrorBoundary'
+import { manterAppAtualizado } from './utils/atualizarApp'
+
+manterAppAtualizado()
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
